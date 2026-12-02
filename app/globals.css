@@ -36,3 +36,10 @@
 .safeguardList li{font-size:10px;color:#66665f;line-height:1.7;padding:4px 0}
 .applicationFooter{margin-top:30px}
 @media(max-width:700px){.applicationNotice{padding:14px}.sectionHeading{align-items:start;gap:12px}.gateSummary{grid-template-columns:1fr}.applicationStage{grid-template-columns:30px minmax(0,1fr)}.stageState{grid-column:2;justify-self:start}.applicationFooter{gap:8px}}
+
+/* Shared simple-module page primitives */
+.simplePage{max-width:1200px;margin:0 auto;padding:42px 42px 28px}
+.pageTitle{display:flex;justify-content:space-between;align-items:end;gap:20px;margin-bottom:24px}
+.pageTitle h1{font-size:30px;letter-spacing:-.04em;margin:0 0 7px}
+.pageTitle p{font-size:11px}
+@media(max-width:700px){.simplePage{padding:24px 18px}.pageTitle{align-items:start;flex-direction:column;gap:14px}.pageTitle h1{font-size:25px}}
