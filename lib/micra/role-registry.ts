@@ -69,6 +69,7 @@ export const PERMISSION_REGISTRY = [
   'finance.budget.approve',
   'finance.report.approve',
   'investment.project.read',
+  'investment.report.read',
   'farm.own.read',
   'farm.own.create',
 ] as const;
@@ -125,7 +126,7 @@ export const ROLE_PERMISSIONS: Record<MicraApplicationRole, readonly MicraPermis
     'retrofit.read', 'retrofit.create', 'retrofit.update',
     'zone.read', 'finance.read',
   ],
-  investor: ['investment.project.read', 'finance.read'],
+  investor: ['investment.project.read', 'investment.report.read'],
   pond_owner: ['farm.own.read', 'farm.own.create', 'baseline.read', 'retrofit.read'],
 };
 
