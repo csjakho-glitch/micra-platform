@@ -1,0 +1,194 @@
+/**
+ * MICRA User Role Registry v1.0
+ *
+ * Canonical application-side vocabulary and baseline permission map.
+ * This file is additive: the existing Supabase schema still stores the
+ * legacy enum (admin | surveyor | verifier). Do not use this registry for
+ * authorization until the database migration and RLS cutover are approved.
+ */
+
+export const ROLE_DOMAINS = {
+  PLATFORM: 'platform',
+  APPLICATION: 'micra_application',
+  WEBSITE: 'website',
+} as const;
+
+export type RoleDomain = (typeof ROLE_DOMAINS)[keyof typeof ROLE_DOMAINS];
+
+export const ROLE_REGISTRY = [
+  { key: 'superadmin', name: 'Superadmin', domain: ROLE_DOMAINS.PLATFORM, assignableInApplication: false },
+  { key: 'app_admin', name: 'Admin Aplikasi', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'micra_director', name: 'MICRA Director', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'micra_finance', name: 'MICRA Finance', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'cluster_manager', name: 'Cluster Manager', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'cluster_ops_officer', name: 'Cluster Operational Officer', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'cluster_finance', name: 'Cluster Finance', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'zone_head', name: 'Zone Head', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'zone_operator', name: 'Zone Operator', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'maintenance_officer', name: 'Maintenance Officer', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'retrofit_engineer', name: 'Retrofit Engineer', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'investor', name: 'Investor', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'pond_owner', name: 'Pond Owner', domain: ROLE_DOMAINS.APPLICATION, assignableInApplication: true },
+  { key: 'web_content_admin', name: 'Admin Web Pembelajaran dan Informasi', domain: ROLE_DOMAINS.WEBSITE, assignableInApplication: false },
+] as const;
+
+export type RegisteredRole = (typeof ROLE_REGISTRY)[number]['key'];
+export type MicraApplicationRole = Extract<
+  (typeof ROLE_REGISTRY)[number],
+  { domain: typeof ROLE_DOMAINS.APPLICATION }
+>['key'];
+
+export const PERMISSION_REGISTRY = [
+  'application.support',
+  'farm.read',
+  'farm.create',
+  'farm.update',
+  'baseline.read',
+  'baseline.create',
+  'baseline.update',
+  'baseline.review',
+  'baseline.approve',
+  'retrofit.read',
+  'retrofit.create',
+  'retrofit.update',
+  'cluster.read',
+  'cluster.manage',
+  'cluster.operations.manage',
+  'cluster.finance.manage',
+  'zone.read',
+  'zone.manage',
+  'zone.operations.manage',
+  'zone.maintenance.manage',
+  'zone.readiness.review',
+  'zone.readiness.approve',
+  'finance.read',
+  'finance.transaction.create',
+  'finance.transaction.update',
+  'finance.transaction.review',
+  'finance.budget.review',
+  'finance.budget.approve',
+  'finance.report.approve',
+  'investment.project.read',
+  'farm.own.read',
+  'farm.own.create',
+] as const;
+
+export type MicraPermission = (typeof PERMISSION_REGISTRY)[number];
+
+/**
+ * Baseline role-to-permission map accepted in the v1.0 design.
+ * Scope enforcement is separate and must be applied by database RLS.
+ */
+export const ROLE_PERMISSIONS: Record<MicraApplicationRole, readonly MicraPermission[]> = {
+  app_admin: ['application.support'],
+  micra_director: [
+    'farm.read', 'baseline.read', 'baseline.review', 'baseline.approve',
+    'retrofit.read', 'cluster.read', 'zone.read', 'zone.readiness.review',
+    'zone.readiness.approve', 'finance.read', 'finance.budget.approve',
+    'finance.report.approve',
+  ],
+  micra_finance: [
+    'farm.read', 'baseline.read', 'retrofit.read', 'cluster.read',
+    'zone.read', 'finance.read', 'finance.transaction.review',
+    'finance.budget.review',
+  ],
+  cluster_manager: [
+    'farm.read', 'baseline.read', 'baseline.review', 'retrofit.read',
+    'cluster.read', 'cluster.manage', 'cluster.operations.manage',
+    'zone.read', 'zone.readiness.review', 'finance.read',
+    'finance.budget.review',
+  ],
+  cluster_ops_officer: [
+    'farm.read', 'baseline.read', 'retrofit.read', 'retrofit.create',
+    'retrofit.update', 'cluster.read', 'cluster.operations.manage',
+    'zone.read',
+  ],
+  cluster_finance: [
+    'farm.read', 'baseline.read', 'retrofit.read', 'cluster.read',
+    'finance.read', 'finance.transaction.create', 'finance.transaction.update',
+  ],
+  zone_head: [
+    'farm.read', 'baseline.read', 'retrofit.read', 'cluster.read',
+    'zone.read', 'zone.manage', 'zone.operations.manage',
+    'zone.readiness.review', 'finance.read',
+  ],
+  zone_operator: [
+    'farm.read', 'retrofit.read', 'retrofit.create', 'retrofit.update',
+    'zone.read', 'zone.operations.manage',
+  ],
+  maintenance_officer: [
+    'farm.read', 'retrofit.read', 'zone.read', 'zone.maintenance.manage',
+    'finance.read',
+  ],
+  retrofit_engineer: [
+    'farm.read', 'baseline.read', 'baseline.create', 'baseline.update',
+    'retrofit.read', 'retrofit.create', 'retrofit.update',
+    'zone.read', 'finance.read',
+  ],
+  investor: ['investment.project.read', 'finance.read'],
+  pond_owner: ['farm.own.read', 'farm.own.create', 'baseline.read', 'retrofit.read'],
+};
+
+export const LEGACY_ROLE_MAPPING = {
+  admin: 'app_admin',
+  surveyor: 'retrofit_engineer',
+  verifier: 'micra_director',
+} as const;
+
+export type ScopeType =
+  | 'organisation'
+  | 'cluster'
+  | 'zone'
+  | 'farm'
+  | 'project'
+  | 'investment'
+  | 'asset';
+
+export type UserRoleAssignment = {
+  id: string;
+  user_id: string;
+  role_key: MicraApplicationRole;
+  assigned_by: string | null;
+  effective_from: string;
+  effective_until: string | null;
+  is_active: boolean;
+  revoked_at: string | null;
+  reason: string | null;
+};
+
+export type UserScopeAssignment = {
+  id: string;
+  role_assignment_id: string;
+  scope_type: ScopeType;
+  scope_id: string;
+  assigned_by: string | null;
+  effective_from: string;
+  effective_until: string | null;
+  is_active: boolean;
+};
+
+export type RoleAssignmentHistoryEvent = {
+  id: string;
+  event_type: string;
+  assignment_id: string | null;
+  user_id: string;
+  previous_role_key: string | null;
+  new_role_key: string | null;
+  actor_user_id: string | null;
+  reason: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+};
+
+export function isMicraApplicationRole(role: string): role is MicraApplicationRole {
+  return ROLE_REGISTRY.some(
+    (item) => item.key === role && item.domain === ROLE_DOMAINS.APPLICATION,
+  );
+}
+
+export function hasPermission(
+  role: MicraApplicationRole,
+  permission: MicraPermission,
+): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
