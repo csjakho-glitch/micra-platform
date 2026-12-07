@@ -111,7 +111,7 @@ create function public.log_role_assignment_history()
 returns trigger
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = pg_catalog
 as $$
 declare
   v_event text;
@@ -167,7 +167,7 @@ create function public.log_scope_assignment_history()
 returns trigger
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = pg_catalog
 as $$
 declare
   v_event text;
@@ -232,7 +232,7 @@ create function public.log_role_assignment_history()
 returns trigger
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = pg_catalog
 as $
 declare
   v_event text;
@@ -286,7 +286,7 @@ create function public.log_scope_assignment_history()
 returns trigger
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = pg_catalog
 as $
 declare
   v_event text;
@@ -409,6 +409,7 @@ values
   ('finance.budget.approve', 'finance_budget', 'approve', 'Approve organisation budget allocation and changes.'),
   ('finance.report.approve', 'finance_report', 'approve', 'Approve organisation-level financial reporting.'),
   ('investment.project.read', 'investment_project', 'read', 'Read only linked investment project information.'),
+  ('investment.report.read', 'investment_report', 'read', 'Read only financial reports for linked investment projects.'),
   ('farm.own.read', 'farm', 'read_own', 'Read farms owned or legally managed by the user.'),
   ('farm.own.create', 'farm', 'create_own', 'Submit a farm registration for owned or legally managed farms.')
 on conflict (permission_key) do nothing;
@@ -494,7 +495,7 @@ values
   ('retrofit_engineer', 'zone.read'),
   ('retrofit_engineer', 'finance.read'),
   ('investor', 'investment.project.read'),
-  ('investor', 'finance.read'),
+  ('investor', 'investment.report.read'),
   ('pond_owner', 'farm.own.read'),
   ('pond_owner', 'farm.own.create'),
   ('pond_owner', 'baseline.read'),
@@ -517,3 +518,5 @@ revoke all on public.role_registry, public.permission_registry, public.role_perm
 
 revoke all on function public.log_role_assignment_history() from public, anon, authenticated;
 revoke all on function public.log_scope_assignment_history() from public, anon, authenticated;
+
+revoke all on function public.prevent_role_history_mutation() from public, anon, authenticated;
