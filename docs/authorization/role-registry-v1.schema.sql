@@ -296,7 +296,9 @@ begin
   if new.effective_from < v_role.effective_from
      or (v_role.effective_until is not null and
          (new.effective_until is null or new.effective_until > v_role.effective_until))
-     or (v_role.revoked_at is not null and new.effective_from >= v_role.revoked_at) then
+     or (v_role.revoked_at is not null and
+          (new.effective_from >= v_role.revoked_at or new.effective_until is null
+           or new.effective_until > v_role.revoked_at)) then
     raise exception 'Scope assignment period must be contained within its parent role assignment';
   end if;
   return new;
