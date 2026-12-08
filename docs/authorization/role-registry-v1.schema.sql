@@ -69,6 +69,21 @@ create index user_role_assignments_user_history
 create index user_role_assignments_user_period
   on public.user_role_assignments(user_id, effective_from, effective_until);
 
+-- Allowed scope types are role-specific; scope inheritance is resolved by
+-- the trusted authorizer, never inferred from a broad client-supplied ID.
+create table public.role_scope_types (
+  role_key text not null,
+  role_domain text not null default 'micra_application'
+    check (role_domain = 'micra_application'),
+  scope_type text not null check (
+    scope_type in ('organisation', 'cluster', 'zone', 'farm', 'project', 'investment', 'asset')
+  ),
+  primary key (role_key, scope_type),
+  foreign key (role_key, role_domain)
+    references public.role_registry(role_key, domain)
+    on update restrict on delete restrict
+);
+
 -- A scope grant is immutable apart from its one-way revocation metadata.
 -- scope_id is UUID-shaped, but its FK cannot safely be declared until the
 -- canonical cluster/zone/farm/project/investment/asset tables are inventoried.
@@ -236,6 +251,33 @@ create trigger user_scope_assignments_immutable
 before update on public.user_scope_assignments
 for each row execute function public.guard_scope_assignment_update();
 
+-- Reject scope kinds not authorised for the assigned role.
+create function public.guard_role_scope_type()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $
+declare
+  v_role_key text;
+begin
+  select role_key into strict v_role_key
+  from public.user_role_assignments
+  where id = new.role_assignment_id;
+
+  if not exists (
+    select 1 from public.role_scope_types
+    where role_key = v_role_key and scope_type = new.scope_type
+  ) then
+    raise exception 'Scope type is not permitted for the assigned MICRA role';
+  end if;
+  return new;
+end;
+$;
+
+create trigger user_scope_assignments_role_scope_type
+before insert on public.user_scope_assignments
+for each row execute function public.guard_role_scope_type();
+
 -- A scope grant must fit wholly inside its parent role grant period.
 -- Existence and parent-chain checks against domain tables remain a separate
 -- mandatory resolver gate before this schema can become a migration.
@@ -401,6 +443,26 @@ values
   ('web_content_admin', 'Admin Web Pembelajaran dan Informasi', 'website', 'Website CMS administration; separate from MICRA Application.', false)
 on conflict (role_key) do nothing;
 
+insert into public.role_scope_types (role_key, scope_type)
+values
+  ('app_admin', 'organisation'),
+  ('micra_director', 'organisation'),
+  ('micra_finance', 'organisation'),
+  ('cluster_manager', 'cluster'),
+  ('cluster_ops_officer', 'cluster'),
+  ('cluster_finance', 'cluster'),
+  ('zone_head', 'zone'),
+  ('zone_operator', 'zone'),
+  ('maintenance_officer', 'asset'),
+  ('retrofit_engineer', 'farm'),
+  ('retrofit_engineer', 'zone'),
+  ('retrofit_engineer', 'project'),
+  ('investor', 'investment'),
+  ('pond_owner', 'farm')
+on conflict (role_key, scope_type) do nothing;
+
+
+
 insert into public.permission_registry (permission_key, resource, action, description)
 values
   ('application.support', 'application', 'support', 'Limited technical application support.'),
@@ -530,18 +592,20 @@ on conflict (role_key, permission_key) do nothing;
 -- or client grants are included. Define policies only after the profile
 -- hardening and trusted assignment path are approved.
 alter table public.role_registry enable row level security;
+alter table public.role_scope_types enable row level security;
 alter table public.permission_registry enable row level security;
 alter table public.role_permissions enable row level security;
 alter table public.user_role_assignments enable row level security;
 alter table public.user_scope_assignments enable row level security;
 alter table public.role_assignment_history enable row level security;
 
-revoke all on public.role_registry, public.permission_registry, public.role_permissions,
+revoke all on public.role_registry, public.role_scope_types, public.permission_registry, public.role_permissions,
   public.user_role_assignments, public.user_scope_assignments,
   public.role_assignment_history from anon, authenticated;
 
 revoke all on function public.log_role_assignment_history() from public, anon, authenticated;\nrevoke all on function public.prevent_overlapping_micra_roles() from public, anon, authenticated;\nrevoke all on function public.guard_role_assignment_update() from public, anon, authenticated;\nrevoke all on function public.guard_scope_assignment_update() from public, anon, authenticated;\nrevoke all on function public.prevent_assignment_delete() from public, anon, authenticated;
 revoke all on function public.guard_scope_assignment_period() from public, anon, authenticated;
+revoke all on function public.guard_role_scope_type() from public, anon, authenticated;
 revoke all on function public.log_scope_assignment_history() from public, anon, authenticated;
 
 revoke all on function public.prevent_role_history_mutation() from public, anon, authenticated;
