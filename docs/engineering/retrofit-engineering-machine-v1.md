@@ -2,7 +2,7 @@
 
 **Workstream:** MICRA Application / Retrofit Engineering Machine  
 **Priority:** P0 for the current engineering workstream  
-**Status:** Foundation slice implemented in code; database activation blocked pending approved non-production validation  
+**Status:** Candidate schema v1.1 hardened; PostgreSQL execution and canonical domain reconciliation remain blocked pending an available isolated local PostgreSQL runtime and approved non-production schema evidence  
 **Security boundary:** This document does not authorise a Supabase migration, production query, RLS activation, deployment, or merge.
 
 ## 1. Delivery objective
@@ -105,11 +105,15 @@ The project UUID is the intended project scope identifier. farm_id, cluster_id, 
 - [x] Role-specific direct scope allowlist declared.
 - [x] Pure scoped authorization policy primitive added; it fails closed and requires a server-resolved path.
 - [x] Candidate SQL schema drafted for project, survey, design, QTO, AHSP/RAB, deliverables and activity history.
-- [ ] Canonical domain FK reconciliation in approved non-production database.
+- [ ] Canonical domain FK reconciliation in an explicitly approved non-production database.
+- [x] Candidate schema v1.1 hardening: PL/pgSQL trigger syntax, revision lifecycle, composite project/design/cost FKs, deliverable approval gates, append-only activity history, ownership and least-privilege grants.
+- [x] Disposable local PostgreSQL bootstrap and acceptance harness authored.
+- [ ] Execute the schema twice against a clean local PostgreSQL database; run rollback and negative acceptance tests. The current execution container has no PostgreSQL server/client binaries.
+- [ ] Verify Director authority through the trusted IAM assignment service; database checks enforce separation of duties and workflow state, not role assignment.
 - [ ] Trusted server-side project scope resolver and Director-only assignment command.
 - [ ] RLS policies, grants and negative tests.
 - [ ] Engineering UI and persistence integration.
-- [ ] Typecheck/build and PostgreSQL migration validation.
+- [ ] Typecheck/build and PostgreSQL execution validation.
 - [ ] Approved non-production end-to-end acceptance.
 
 ## 8. Non-negotiable execution boundary
