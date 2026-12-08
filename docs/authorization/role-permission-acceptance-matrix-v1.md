@@ -94,6 +94,16 @@ Fail closed on missing, expired, ambiguous, orphaned, or cross-organisation scop
 
 These are direct assignment scopes, not an exhaustive list of records visible through parent-child inheritance. The trusted authorization resolver must prove the parent chain and the role's allowed descendant access. In particular, an investor's project/report access must be derived from the linked investment, not granted as an unrelated project scope. Confirm this baseline against actual domain relationships before migration.
 
+
+
+## 4A. Scope-domain verification status
+
+The role-to-scope table above is a **provisional role-to-scope-kind allowlist only**. It is not a verified domain relationship map and must not be used to construct foreign keys or RLS predicates yet. The repository inventory is recorded in `docs/authorization/scope-domain-inventory-v1.md`.
+
+Repository evidence confirms that the application references `farms`, and the TypeScript `Farm` shape includes nullable `cluster_id`. Reconciliation documents also name `farm_members` as a canonical live table. However, the actual live DDL and foreign-key definitions are not present in this branch. Organisation, cluster, zone, project, investment, and asset entity definitions and their parent relationships are not established in the repository. Even the Farm → Cluster and Farm → Farm Member relationships remain unverified at the database constraint level.
+
+Therefore, all seven scope types remain blocked from runtime scope assignment validation until an approved non-production schema snapshot or authoritative migration set supplies the exact tables, keys, FKs, ownership/membership semantics, and organisation boundary. Do not query or modify production Supabase for this step.
+
 ## 5. Approval and segregation-of-duties gates
 
 | Action | Prepare / execute | Review | Final approval | Required controls |
