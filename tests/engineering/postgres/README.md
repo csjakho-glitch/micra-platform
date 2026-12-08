@@ -48,6 +48,8 @@ outside the schema transaction.
 - Direct insertion of an already-approved revision.
 - Negative QTO quantity.
 - UPDATE and DELETE against an approved design revision.
+- UPDATE and DELETE against QTO rows on an approved design revision.
+- UPDATE and DELETE against immutable deliverable records.
 - UPDATE and DELETE against append-only activity events.
 - Backend grants present only where intended; authenticated has no direct
   table access; event history has no backend UPDATE grant.
