@@ -17,6 +17,12 @@ insert into micra_engineering.design_revisions
 values
  ('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',1,'00000000-0000-0000-0000-000000000001');
 
+insert into micra_engineering.quantity_items
+ (design_revision_id,item_code,description,work_section,unit,quantity,measurement_method,prepared_by)
+values
+ ('30000000-0000-0000-0000-000000000001','EARTH-001','Embankment fill','earthwork','m3',120.5,'cross-section AEA',
+  '00000000-0000-0000-0000-000000000001');
+
 do $test$
 begin
   begin
@@ -153,6 +159,45 @@ begin
   end;
 end
 $immutability$;
+
+do $qto_immutable$
+begin
+  begin
+    update micra_engineering.quantity_items set quantity=999
+    where item_code='EARTH-001';
+    raise exception 'FAIL: approved design QTO update was accepted';
+  exception when sqlstate '55000' then
+    raise notice 'PASS: QTO update on approved design rejected';
+  end;
+  begin
+    delete from micra_engineering.quantity_items where item_code='EARTH-001';
+    raise exception 'FAIL: approved design QTO delete was accepted';
+  exception when sqlstate '55000' then
+    raise notice 'PASS: QTO delete on approved design rejected';
+  end;
+end
+$qto_immutable$;
+
+do $deliverable_immutable$
+declare
+  v_id uuid;
+begin
+  select id into v_id from micra_engineering.deliverables
+  where storage_path='project-one/final-drawing.zip';
+  begin
+    update micra_engineering.deliverables set storage_path='tampered.zip' where id=v_id;
+    raise exception 'FAIL: deliverable update was accepted';
+  exception when sqlstate '55000' then
+    raise notice 'PASS: deliverable update rejected';
+  end;
+  begin
+    delete from micra_engineering.deliverables where id=v_id;
+    raise exception 'FAIL: deliverable delete was accepted';
+  exception when sqlstate '55000' then
+    raise notice 'PASS: deliverable delete rejected';
+  end;
+end
+$deliverable_immutable$;
 
 insert into micra_engineering.activity_events
  (project_id,actor_user_id,event_key,entity_type,after_state)
