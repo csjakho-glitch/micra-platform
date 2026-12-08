@@ -256,7 +256,7 @@ create function public.guard_role_scope_type()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $micra$
 declare
   v_role_key text;
 begin
@@ -272,7 +272,7 @@ begin
   end if;
   return new;
 end;
-$;
+$micra$;
 
 create trigger user_scope_assignments_role_scope_type
 before insert on public.user_scope_assignments
@@ -285,7 +285,7 @@ create function public.guard_scope_assignment_period()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $micra$
 declare
   v_role public.user_role_assignments%rowtype;
 begin
@@ -303,7 +303,7 @@ begin
   end if;
   return new;
 end;
-$;
+$micra$;
 
 create trigger user_scope_assignments_parent_period
 before insert on public.user_scope_assignments
