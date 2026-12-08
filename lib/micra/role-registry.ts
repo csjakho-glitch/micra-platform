@@ -164,7 +164,7 @@ export const ROLE_PERMISSIONS: Record<MicraApplicationRole, readonly MicraPermis
     'engineering.design.submit', 'engineering.quantity.read',
     'engineering.quantity.update', 'engineering.cost.read',
     'engineering.cost.prepare', 'engineering.deliverable.read',
-    'engineering.deliverable.export',
+    'engineering.deliverable.export', 'finance.read',
   ],
   investor: ['investment.project.read', 'investment.report.read'],
   pond_owner: ['farm.own.read', 'farm.own.create', 'baseline.read', 'retrofit.read'],
