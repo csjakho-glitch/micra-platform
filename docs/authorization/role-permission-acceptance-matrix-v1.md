@@ -100,13 +100,17 @@ No role may approve its own material work. Role membership is not a substitute f
 
 ## 7. Assignment lifecycle and history
 
-- One active MICRA Application role per user, enforced by a database unique constraint.
-- Role changes are revoke-old + create-new; do not silently overwrite historical role identity.
-- Temporary assignments require `effective_from`, `effective_until`, revocation state, reason, and actor.
+- MICRA Director is the sole role and scope assignment authority. app_admin and superadmin cannot grant, change, delegate, or revoke MICRA Application roles.
+- Every grant is a distinct immutable assignment period. Role changes use revoke-old + grant-new; the role, subject, assigning actor, reason, and grant period of an existing record cannot be rewritten.
+- A grant records a non-null Director actor, reason, effective_from, and optional effective_until. Revocation is one-way and records revoked_by, revoked_at, and revoke_reason.
+- Exactly one MICRA Application role may be effective for a user at any instant. Overlapping periods must be rejected transactionally, including concurrent requests.
+- Scope grants are separate immutable records attached to one role assignment, with their own validity and revocation metadata. A scope period must fit within its parent role-assignment period.
+- Scope identifiers use UUIDs, but UUID format does not prove existence or authority. Canonical domain tables and parent relationships for cluster, zone, farm, project, investment, asset, and organisation scopes have not yet been established from the repository schema. A type-specific resolver and parent-chain/tenant validation are mandatory before any scope grant is accepted.
+- Assignment and scope expiry is evaluated at request time using effective_from, effective_until, and revoked_at. No scheduled job is required for expiry to take effect.
+- History is append-only and self-contained: actor, actor role, subject, assignment IDs, before/after snapshots, reason, timestamp, request ID, and trusted source are recorded. Expiry is derived from the grant period; it must not be represented as a fabricated Director action.
+- The trusted server command must derive the actor from the authenticated session, verify that the actor currently holds an active MICRA Director role with organisation-level authority, and ignore any actor identity/role supplied by the browser.
+- Bootstrap of the first MICRA Director must be a separately controlled, explicitly approved owner/operator action; there is no self-service bootstrap or implicit superadmin bypass.
 - Retrofit Engineer assignment lifecycle: baseline assessment → engineering/design/QTO/RAB → retrofit implementation → zone-readiness technical evidence → close assignment after readiness approval.
-- Scope assignments are attached to a role assignment and independently time-bounded.
-- History is append-only and records role/scope assigned, changed, revoked, actor, subject, before/after values, reason, timestamp, and source context.
-- Assignment expiry must be enforced at request time; a scheduled expiry job may additionally update status but is not the security boundary.
 
 ## 8. Acceptance tests
 
@@ -127,19 +131,20 @@ No role may approve its own material work. Role membership is not a substitute f
 | RBAC-N09 | Inactive account uses a still-valid Auth session | Denied for protected operations |
 | RBAC-N10 | Client directly reads/writes registry or assignment tables | Denied unless a separately approved safe read policy exists |
 | RBAC-N11 | Missing/orphaned/cross-tenant scope reference | Denied |
-| RBAC-P05 | MICRA Director grants/revokes role through trusted server path | Allowed; actor, reason and before/after snapshot recorded |\n| RBAC-N12 | `app_admin` or `superadmin` attempts role grant/revoke | Denied |\n| RBAC-N13 | Role grant periods overlap for one user | Rejected transactionally |\n| RBAC-N14 | Existing assignment identity/role/period is edited or deleted | Denied; revoke + new grant required |\n| RBAC-N15 | Scope UUID does not resolve to a valid in-scope domain record | Denied before grant; fail closed |\n| RBAC-N16 | Audit actor or reason is missing / supplied only by client | Denied; no unattributed audit event |
+| RBAC-P05 | MICRA Director grants/revokes role through trusted server path | Allowed; actor, reason and before/after snapshot recorded |\n|
+| RBAC-N12 | `app_admin` or `superadmin` attempts role grant/revoke | Denied |\n| RBAC-N13 | Role grant periods overlap for one user | Rejected transactionally |\n| RBAC-N14 | Existing assignment identity/role/period is edited or deleted | Denied; revoke + new grant required |\n| RBAC-N15 | Scope UUID does not resolve to a valid in-scope domain record | Denied before grant; fail closed |\n| RBAC-N16 | Audit actor or reason is missing / supplied only by client | Denied; no unattributed audit event |
 
 Tests must run as synthetic users against an isolated non-production target. A UI visibility check is not a security test. Assert actual grants, RLS outcomes, API behavior, and audit rows.
 
 ## 9. Implementation sequence
 
-1. Preserve the current `profiles` audit findings; prepare a separate, reviewed hardening migration. Do not alter production before explicit approval.
-2. Implement canonical role/permission registry and assignment/history persistence in this workstream.
-3. Define the trusted role-assignment authority and actor-attribution mechanism before enabling assignment writes.
-4. Validate scope references against actual domain tables.
-5. Implement server-side authorization helper and RLS policies; do not trust UI checks or user-editable Auth metadata.
+1. Complete read-only inventory of canonical organisation, cluster, zone, farm, project, investment, and asset tables plus their parent/ownership relationships.
+2. Implement a trusted server-side assignment command that accepts requests only from an active MICRA Director, validates the target user and role, and records server-verified actor/reason. The first-Director bootstrap requires separate approval.
+3. Implement type-specific scope existence, parent-chain, organisation and membership validation; do not rely on UUID shape alone.
+4. Validate SQL syntax and constraints in an isolated PostgreSQL test database; test concurrent overlapping grants, period containment, immutable records, and one-way revocation.
+5. Only after those gates pass, design the server-side authorization helper and RLS policies; do not trust UI checks or user-editable Auth metadata.
 6. Add pgTAP positive/negative tests and test grants/policies for each protected table.
-7. Reconcile legacy `profiles.role` values through a controlled mapping; do not dual-authorize indefinitely.
+7. Reconcile legacy profiles.role values through a controlled mapping; do not dual-authorize indefinitely.
 8. Run non-production acceptance; production rollout requires a separate explicit approval.
 
 ## 10. Current implementation boundary
