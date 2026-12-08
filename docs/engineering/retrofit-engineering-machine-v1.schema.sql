@@ -184,40 +184,76 @@ language plpgsql
 set search_path = pg_catalog, micra_engineering
 as $function$
 declare
-  v_status text;
+  v_old_status text;
+  v_new_status text;
+  v_prepared_by text;
+  v_reviewed_by text;
+  v_approved_by text;
+  v_design_status text;
 begin
   if tg_op = 'DELETE' then
-    v_status := coalesce(to_jsonb(old)->>'design_status', to_jsonb(old)->>'estimate_status');
-    if v_status = 'approved' then
+    v_old_status := coalesce(to_jsonb(old)->>'design_status', to_jsonb(old)->>'estimate_status');
+    if v_old_status = 'approved' then
       raise exception 'Approved engineering revisions are immutable' using errcode = '55000';
     end if;
     return old;
   end if;
 
-  if tg_op = 'UPDATE' then
-    v_status := coalesce(to_jsonb(old)->>'design_status', to_jsonb(old)->>'estimate_status');
-    if v_status = 'approved' then
-      raise exception 'Approved engineering revisions are immutable' using errcode = '55000';
-    end if;
-    if coalesce(to_jsonb(new)->>'design_status', to_jsonb(new)->>'estimate_status') = 'approved' then
-      if (to_jsonb(new)->>'reviewed_by') is null or (to_jsonb(new)->>'reviewed_at') is null
-         or (to_jsonb(new)->>'approved_by') is null or (to_jsonb(new)->>'approved_at') is null then
-        raise exception 'Approval requires reviewer and approver identity/timestamps' using errcode = '23514';
-      end if;
-      if (to_jsonb(new)->>'approved_by') = (to_jsonb(new)->>'prepared_by') then
-        raise exception 'Preparer cannot approve own engineering revision' using errcode = '23514';
-      end if;
+  v_new_status := coalesce(to_jsonb(new)->>'design_status', to_jsonb(new)->>'estimate_status');
+  v_prepared_by := to_jsonb(new)->>'prepared_by';
+  v_reviewed_by := to_jsonb(new)->>'reviewed_by';
+  v_approved_by := to_jsonb(new)->>'approved_by';
+
+  if tg_op = 'INSERT' then
+    if v_new_status <> 'draft' then
+      raise exception 'Engineering revisions must be created as draft' using errcode = '23514';
     end if;
     return new;
   end if;
 
-  if tg_op = 'INSERT' then
-    if coalesce(to_jsonb(new)->>'design_status', to_jsonb(new)->>'estimate_status') = 'approved' then
-      raise exception 'Insert as draft and use the trusted approval workflow' using errcode = '23514';
-    end if;
-    return new;
+  v_old_status := coalesce(to_jsonb(old)->>'design_status', to_jsonb(old)->>'estimate_status');
+  if v_old_status = 'approved' then
+    raise exception 'Approved engineering revisions are immutable' using errcode = '55000';
   end if;
-  return null;
+
+  if v_old_status <> v_new_status and not (
+    (v_old_status = 'draft' and v_new_status = 'submitted') or
+    (v_old_status = 'submitted' and v_new_status in ('reviewed','rejected')) or
+    (v_old_status = 'reviewed' and v_new_status in ('approved','rejected')) or
+    (v_old_status in ('draft','submitted','reviewed','rejected') and v_new_status = 'superseded')
+  ) then
+    raise exception 'Invalid engineering revision status transition: % -> %', v_old_status, v_new_status
+      using errcode = '23514';
+  end if;
+
+  if v_new_status in ('reviewed','approved') then
+    if v_reviewed_by is null or to_jsonb(new)->>'reviewed_at' is null then
+      raise exception 'Review requires reviewer identity and timestamp' using errcode = '23514';
+    end if;
+    if v_reviewed_by = v_prepared_by then
+      raise exception 'Preparer cannot review own engineering revision' using errcode = '23514';
+    end if;
+  end if;
+
+  if v_new_status = 'approved' then
+    if v_approved_by is null or to_jsonb(new)->>'approved_at' is null then
+      raise exception 'Approval requires approver identity and timestamp' using errcode = '23514';
+    end if;
+    if v_approved_by = v_prepared_by or v_approved_by = v_reviewed_by then
+      raise exception 'Approver must be distinct from preparer and reviewer' using errcode = '23514';
+    end if;
+    if tg_table_name = 'cost_estimate_revisions' then
+      select design_status into v_design_status
+      from micra_engineering.design_revisions
+      where id = (to_jsonb(new)->>'design_revision_id')::uuid
+        and project_id = (to_jsonb(new)->>'project_id')::uuid;
+      if v_design_status is distinct from 'approved' then
+        raise exception 'Cost estimate can be approved only against an approved design revision'
+          using errcode = '23514';
+      end if;
+    end if;
+  end if;
+  return new;
 end;
 $function$;
 
@@ -251,6 +287,46 @@ create table if not exists micra_engineering.deliverables (
     references micra_engineering.cost_estimate_revisions(id, project_id) on delete restrict,
   check (design_revision_id is not null or cost_estimate_revision_id is not null or deliverable_type in ('survey_csv', 'photo_evidence', 'technical_report', 'other'))
 );
+
+create or replace function micra_engineering.guard_deliverable_revision()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, micra_engineering
+as $function$
+declare
+  v_design_status text;
+  v_estimate_status text;
+begin
+  if new.deliverable_type in ('drawing_2d','model_3d','qto') then
+    if new.design_revision_id is null then
+      raise exception 'This deliverable type requires a design revision' using errcode = '23514';
+    end if;
+    select design_status into v_design_status
+    from micra_engineering.design_revisions
+    where id = new.design_revision_id and project_id = new.project_id;
+    if v_design_status is distinct from 'approved' then
+      raise exception 'Final design deliverables require an approved design revision' using errcode = '23514';
+    end if;
+  end if;
+  if new.deliverable_type = 'rab' then
+    if new.cost_estimate_revision_id is null then
+      raise exception 'RAB deliverable requires a cost estimate revision' using errcode = '23514';
+    end if;
+    select estimate_status into v_estimate_status
+    from micra_engineering.cost_estimate_revisions
+    where id = new.cost_estimate_revision_id and project_id = new.project_id;
+    if v_estimate_status is distinct from 'approved' then
+      raise exception 'RAB deliverable requires an approved cost estimate revision' using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists deliverables_revision_guard on micra_engineering.deliverables;
+create trigger deliverables_revision_guard
+before insert or update on micra_engineering.deliverables
+for each row execute function micra_engineering.guard_deliverable_revision();
 
 create table if not exists micra_engineering.activity_events (
   id uuid primary key default gen_random_uuid(),
@@ -310,6 +386,7 @@ alter table micra_engineering.deliverables owner to micra_engineering_owner;
 alter table micra_engineering.activity_events owner to micra_engineering_owner;
 alter function micra_engineering.guard_revision_lifecycle() owner to micra_engineering_owner;
 alter function micra_engineering.reject_activity_event_mutation() owner to micra_engineering_owner;
+alter function micra_engineering.guard_deliverable_revision() owner to micra_engineering_owner;
 alter function micra_engineering.set_updated_at() owner to micra_engineering_owner;
 
 revoke all on all tables in schema micra_engineering from public;
@@ -347,6 +424,7 @@ to micra_engineering_service;
 grant select, insert on micra_engineering.activity_events to micra_engineering_service;
 grant execute on function micra_engineering.guard_revision_lifecycle() to micra_engineering_service;
 grant execute on function micra_engineering.reject_activity_event_mutation() to micra_engineering_service;
+grant execute on function micra_engineering.guard_deliverable_revision() to micra_engineering_service;
 grant execute on function micra_engineering.set_updated_at() to micra_engineering_service;
 
 comment on schema micra_engineering is
