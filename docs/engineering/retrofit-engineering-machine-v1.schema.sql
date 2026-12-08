@@ -328,6 +328,47 @@ create trigger deliverables_revision_guard
 before insert or update on micra_engineering.deliverables
 for each row execute function micra_engineering.guard_deliverable_revision();
 
+create or replace function micra_engineering.guard_quantity_item_revision()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, micra_engineering
+as $function$
+declare
+  v_design_status text;
+begin
+  select design_status into v_design_status
+  from micra_engineering.design_revisions
+  where id = old.design_revision_id;
+  if v_design_status = 'approved' then
+    raise exception 'QTO items on an approved design revision are immutable; create a new revision'
+      using errcode = '55000';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists quantity_items_revision_guard on micra_engineering.quantity_items;
+create trigger quantity_items_revision_guard
+before update or delete on micra_engineering.quantity_items
+for each row execute function micra_engineering.guard_quantity_item_revision();
+
+create or replace function micra_engineering.reject_deliverable_mutation()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, micra_engineering
+as $function$
+begin
+  raise exception 'Engineering deliverables are immutable; create a new deliverable record'
+    using errcode = '55000';
+end;
+$function$;
+
+drop trigger if exists deliverables_append_only on micra_engineering.deliverables;
+create trigger deliverables_append_only
+before update or delete on micra_engineering.deliverables
+for each row execute function micra_engineering.reject_deliverable_mutation();
+
 create table if not exists micra_engineering.activity_events (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references micra_engineering.engineering_projects(id) on delete restrict,
@@ -387,6 +428,8 @@ alter table micra_engineering.activity_events owner to micra_engineering_owner;
 alter function micra_engineering.guard_revision_lifecycle() owner to micra_engineering_owner;
 alter function micra_engineering.reject_activity_event_mutation() owner to micra_engineering_owner;
 alter function micra_engineering.guard_deliverable_revision() owner to micra_engineering_owner;
+alter function micra_engineering.guard_quantity_item_revision() owner to micra_engineering_owner;
+alter function micra_engineering.reject_deliverable_mutation() owner to micra_engineering_owner;
 alter function micra_engineering.set_updated_at() owner to micra_engineering_owner;
 
 revoke all on all tables in schema micra_engineering from public;
@@ -418,13 +461,17 @@ grant select, insert, update on
   micra_engineering.survey_points,
   micra_engineering.design_revisions,
   micra_engineering.quantity_items,
-  micra_engineering.cost_estimate_revisions,
-  micra_engineering.deliverables
+  micra_engineering.cost_estimate_revisions
 to micra_engineering_service;
-grant select, insert on micra_engineering.activity_events to micra_engineering_service;
+grant select, insert on
+  micra_engineering.deliverables,
+  micra_engineering.activity_events
+to micra_engineering_service;
 grant execute on function micra_engineering.guard_revision_lifecycle() to micra_engineering_service;
 grant execute on function micra_engineering.reject_activity_event_mutation() to micra_engineering_service;
 grant execute on function micra_engineering.guard_deliverable_revision() to micra_engineering_service;
+grant execute on function micra_engineering.guard_quantity_item_revision() to micra_engineering_service;
+grant execute on function micra_engineering.reject_deliverable_mutation() to micra_engineering_service;
 grant execute on function micra_engineering.set_updated_at() to micra_engineering_service;
 
 comment on schema micra_engineering is
