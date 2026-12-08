@@ -445,6 +445,9 @@ values
   ('web_content_admin', 'Admin Web Pembelajaran dan Informasi', 'website', 'Website CMS administration; separate from MICRA Application.', false)
 on conflict (role_key) do nothing;
 
+-- PROVISIONAL ROLE-TO-SCOPE-KIND ALLOWLIST ONLY.
+-- Not evidence of domain tables, FK relationships, ownership, or organisation boundaries.
+-- See docs/authorization/scope-domain-inventory-v1.md; do not enforce until verified.
 insert into public.role_scope_types (role_key, scope_type)
 values
   ('app_admin', 'organisation'),
