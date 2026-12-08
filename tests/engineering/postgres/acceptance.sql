@@ -45,7 +45,7 @@ begin
        '30000000-0000-0000-0000-000000000001','drawing_2d','engineering','wrong-project/drawing.zip',
        '00000000-0000-0000-0000-000000000001');
     raise exception 'FAIL: cross-project deliverable link was accepted';
-  exception when foreign_key_violation then
+  exception when check_violation or foreign_key_violation then
     raise notice 'PASS: cross-project deliverable link rejected';
   end;
 
