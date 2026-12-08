@@ -1,10 +1,9 @@
 /**
- * MICRA User Role Registry v1.0
+ * MICRA User Role Registry v1.1
  *
  * Canonical application-side vocabulary and baseline permission map.
- * This file is additive: the existing Supabase schema still stores the
- * legacy enum (admin | surveyor | verifier). Do not use this registry for
- * authorization until the database migration and RLS cutover are approved.
+ * This registry is not itself a security boundary. Runtime authorization
+ * requires trusted server-side assignment and database RLS enforcement.
  */
 
 export const ROLE_DOMAINS = {
@@ -72,13 +71,34 @@ export const PERMISSION_REGISTRY = [
   'investment.report.read',
   'farm.own.read',
   'farm.own.create',
+  'engineering.project.read',
+  'engineering.project.create',
+  'engineering.project.update',
+  'engineering.survey.read',
+  'engineering.survey.create',
+  'engineering.survey.update',
+  'engineering.geometry.read',
+  'engineering.geometry.create',
+  'engineering.geometry.update',
+  'engineering.design.read',
+  'engineering.design.create',
+  'engineering.design.update',
+  'engineering.design.submit',
+  'engineering.quantity.read',
+  'engineering.quantity.update',
+  'engineering.cost.read',
+  'engineering.cost.prepare',
+  'engineering.deliverable.read',
+  'engineering.deliverable.export',
+  'engineering.review',
+  'engineering.approve',
 ] as const;
 
 export type MicraPermission = (typeof PERMISSION_REGISTRY)[number];
 
 /**
- * Baseline role-to-permission map accepted in the v1.0 design.
- * Scope enforcement is separate and must be applied by database RLS.
+ * Baseline role-to-permission map. Every permission is additionally constrained
+ * by an active role assignment, a verified scope path, and database RLS.
  */
 export const ROLE_PERMISSIONS: Record<MicraApplicationRole, readonly MicraPermission[]> = {
   app_admin: ['application.support'],
@@ -86,48 +106,83 @@ export const ROLE_PERMISSIONS: Record<MicraApplicationRole, readonly MicraPermis
     'farm.read', 'baseline.read', 'baseline.review', 'baseline.approve',
     'retrofit.read', 'cluster.read', 'zone.read', 'zone.readiness.review',
     'zone.readiness.approve', 'finance.read', 'finance.budget.approve',
-    'finance.report.approve',
+    'finance.report.approve', 'engineering.project.read',
+    'engineering.design.read', 'engineering.deliverable.read',
+    'engineering.review', 'engineering.approve',
   ],
   micra_finance: [
     'farm.read', 'baseline.read', 'retrofit.read', 'cluster.read',
     'zone.read', 'finance.read', 'finance.transaction.review',
-    'finance.budget.review',
+    'finance.budget.review', 'engineering.project.read',
+    'engineering.cost.read',
   ],
   cluster_manager: [
     'farm.read', 'baseline.read', 'baseline.review', 'retrofit.read',
     'cluster.read', 'cluster.manage', 'cluster.operations.manage',
     'zone.read', 'zone.readiness.review', 'finance.read',
-    'finance.budget.review',
+    'finance.budget.review', 'engineering.project.read',
+    'engineering.survey.read', 'engineering.geometry.read',
+    'engineering.design.read', 'engineering.quantity.read',
+    'engineering.cost.read', 'engineering.review',
   ],
   cluster_ops_officer: [
     'farm.read', 'baseline.read', 'retrofit.read', 'retrofit.create',
     'retrofit.update', 'cluster.read', 'cluster.operations.manage',
-    'zone.read',
+    'zone.read', 'engineering.project.read', 'engineering.deliverable.read',
   ],
   cluster_finance: [
     'farm.read', 'baseline.read', 'retrofit.read', 'cluster.read',
     'finance.read', 'finance.transaction.create', 'finance.transaction.update',
+    'engineering.project.read', 'engineering.cost.read',
   ],
   zone_head: [
     'farm.read', 'baseline.read', 'retrofit.read', 'cluster.read',
     'zone.read', 'zone.manage', 'zone.operations.manage',
-    'zone.readiness.review', 'finance.read',
+    'zone.readiness.review', 'finance.read', 'engineering.project.read',
+    'engineering.survey.read', 'engineering.geometry.read',
+    'engineering.design.read', 'engineering.quantity.read',
+    'engineering.cost.read', 'engineering.review',
   ],
   zone_operator: [
     'farm.read', 'retrofit.read', 'retrofit.create', 'retrofit.update',
-    'zone.read', 'zone.operations.manage',
+    'zone.read', 'zone.operations.manage', 'engineering.project.read',
+    'engineering.deliverable.read',
   ],
   maintenance_officer: [
     'farm.read', 'retrofit.read', 'zone.read', 'zone.maintenance.manage',
-    'finance.read',
+    'finance.read', 'engineering.project.read', 'engineering.deliverable.read',
   ],
   retrofit_engineer: [
     'farm.read', 'baseline.read', 'baseline.create', 'baseline.update',
-    'retrofit.read', 'retrofit.create', 'retrofit.update',
-    'zone.read', 'finance.read',
+    'retrofit.read', 'retrofit.create', 'retrofit.update', 'zone.read',
+    'engineering.project.read', 'engineering.project.create',
+    'engineering.project.update', 'engineering.survey.read',
+    'engineering.survey.create', 'engineering.survey.update',
+    'engineering.geometry.read', 'engineering.geometry.create',
+    'engineering.geometry.update', 'engineering.design.read',
+    'engineering.design.create', 'engineering.design.update',
+    'engineering.design.submit', 'engineering.quantity.read',
+    'engineering.quantity.update', 'engineering.cost.read',
+    'engineering.cost.prepare', 'engineering.deliverable.read',
+    'engineering.deliverable.export',
   ],
   investor: ['investment.project.read', 'investment.report.read'],
   pond_owner: ['farm.own.read', 'farm.own.create', 'baseline.read', 'retrofit.read'],
+};
+
+export const ROLE_SCOPE_TYPES: Record<MicraApplicationRole, readonly ScopeType[]> = {
+  app_admin: ['organisation'],
+  micra_director: ['organisation'],
+  micra_finance: ['organisation'],
+  cluster_manager: ['cluster'],
+  cluster_ops_officer: ['cluster'],
+  cluster_finance: ['cluster'],
+  zone_head: ['zone'],
+  zone_operator: ['zone'],
+  maintenance_officer: ['asset'],
+  retrofit_engineer: ['farm', 'zone', 'project'],
+  investor: ['investment'],
+  pond_owner: ['farm'],
 };
 
 export const LEGACY_ROLE_MAPPING = {
