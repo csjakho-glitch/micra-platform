@@ -343,6 +343,15 @@ begin
     raise exception 'QTO items on an approved design revision are immutable; create a new revision'
       using errcode = '55000';
   end if;
+  if tg_op = 'UPDATE' and new.design_revision_id is distinct from old.design_revision_id then
+    select design_status into v_design_status
+    from micra_engineering.design_revisions
+    where id = new.design_revision_id;
+    if v_design_status = 'approved' then
+      raise exception 'QTO items cannot be moved into an approved design revision'
+        using errcode = '55000';
+    end if;
+  end if;
   if tg_op = 'DELETE' then return old; end if;
   return new;
 end;
