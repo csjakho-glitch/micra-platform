@@ -1,23 +1,39 @@
--- MICRA Retrofit Engineering Machine v1.0
--- DESIGN CANDIDATE ONLY — NOT A SUPABASE MIGRATION.
--- Do not execute against Production. Do not activate until the existing
--- farms/profile schema is reconciled in an approved non-production database.
+-- MICRA Retrofit Engineering Machine v1.1
+-- LOCAL / NON-PRODUCTION VALIDATION CANDIDATE ONLY.
+-- Not a production migration. Do not apply to Production.
 --
--- Important boundary:
---   * engineering_projects.id is the canonical "project" scope ID for this
---     workstream once this schema is approved and deployed.
---   * farm_id is intentionally not FK-constrained here because the canonical
---     public.farms DDL and key type have not been verified in this repository.
---   * domain_link_status must remain 'pending_validation' until a trusted
---     server resolver proves the farm/cluster/zone/organisation relationship.
---   * No RLS policies, grants, or client write paths are defined in this file.
+-- Preconditions:
+--   * PostgreSQL 15+ (or compatible) with auth.users supplied by the
+--     isolated local bootstrap harness.
+--   * Execute as a database administrator for role/schema ownership setup.
+--   * The canonical MICRA farm/cluster/zone/organisation domain is NOT
+--     represented by guessed foreign keys here. Domain IDs remain pending.
+--
+-- Security boundary:
+--   * No privileges for PUBLIC, anon, or authenticated.
+--   * Only the trusted backend service role receives DML privileges.
+--   * Director authority and trusted scope resolution remain server-side
+--     IAM responsibilities; this schema does not infer them from UUIDs.
+
+do $roles$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'micra_engineering_owner') then
+    create role micra_engineering_owner nologin noinherit;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'micra_engineering_service') then
+    create role micra_engineering_service nologin noinherit;
+  end if;
+end
+$roles$;
 
 create schema if not exists micra_engineering;
+alter schema micra_engineering owner to micra_engineering_owner;
+revoke all on schema micra_engineering from public;
 
-create table micra_engineering.engineering_projects (
+create table if not exists micra_engineering.engineering_projects (
   id uuid primary key default gen_random_uuid(),
-  project_code text not null unique,
-  project_name text not null,
+  project_code text not null unique check (length(btrim(project_code)) > 0),
+  project_name text not null check (length(btrim(project_name)) > 0),
   project_type text not null default 'farm_retrofit'
     check (project_type in ('farm_retrofit', 'cluster_infrastructure', 'zone_infrastructure')),
   farm_id uuid not null,
@@ -36,23 +52,19 @@ create table micra_engineering.engineering_projects (
   updated_at timestamptz not null default now(),
   check (
     (domain_link_status = 'verified' and domain_link_verified_by is not null and domain_link_verified_at is not null)
-    or domain_link_status <> 'verified'
+    or (domain_link_status <> 'verified' and domain_link_verified_by is null and domain_link_verified_at is null)
   )
 );
 
-create index engineering_projects_farm_idx
-  on micra_engineering.engineering_projects(farm_id);
-create index engineering_projects_cluster_idx
-  on micra_engineering.engineering_projects(cluster_id);
-create index engineering_projects_zone_idx
-  on micra_engineering.engineering_projects(zone_id);
-create index engineering_projects_status_idx
-  on micra_engineering.engineering_projects(status);
+create index if not exists engineering_projects_farm_idx on micra_engineering.engineering_projects(farm_id);
+create index if not exists engineering_projects_cluster_idx on micra_engineering.engineering_projects(cluster_id);
+create index if not exists engineering_projects_zone_idx on micra_engineering.engineering_projects(zone_id);
+create index if not exists engineering_projects_status_idx on micra_engineering.engineering_projects(status);
 
 comment on table micra_engineering.engineering_projects is
-  'Engineering project root; project UUID is the project scope identifier. Domain links are provisional until verified against canonical farm/cluster/zone tables.';
+  'Engineering project root; project UUID is the project scope identifier. Domain links remain provisional until verified against canonical domain DDL.';
 
-create table micra_engineering.survey_sessions (
+create table if not exists micra_engineering.survey_sessions (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references micra_engineering.engineering_projects(id) on delete restrict,
   version_no integer not null check (version_no > 0),
@@ -67,10 +79,11 @@ create table micra_engineering.survey_sessions (
   raw_data jsonb not null default '{}'::jsonb,
   notes text,
   created_at timestamptz not null default now(),
-  unique (project_id, version_no)
+  unique (project_id, version_no),
+  unique (id, project_id)
 );
 
-create table micra_engineering.survey_points (
+create table if not exists micra_engineering.survey_points (
   id uuid primary key default gen_random_uuid(),
   survey_session_id uuid not null references micra_engineering.survey_sessions(id) on delete restrict,
   point_code text not null,
@@ -86,11 +99,10 @@ create table micra_engineering.survey_points (
   created_at timestamptz not null default now(),
   unique (survey_session_id, point_code)
 );
-
-create index survey_points_session_station_idx
+create index if not exists survey_points_session_station_idx
   on micra_engineering.survey_points(survey_session_id, station_m, offset_m);
 
-create table micra_engineering.design_revisions (
+create table if not exists micra_engineering.design_revisions (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references micra_engineering.engineering_projects(id) on delete restrict,
   revision_no integer not null check (revision_no > 0),
@@ -109,17 +121,16 @@ create table micra_engineering.design_revisions (
   approved_at timestamptz,
   created_at timestamptz not null default now(),
   unique (project_id, revision_no),
-  check (
-    (design_status <> 'approved')
-    or (approved_by is not null and approved_at is not null)
-  ),
+  unique (id, project_id),
+  check ((design_status <> 'reviewed') or (reviewed_by is not null and reviewed_at is not null)),
+  check ((design_status <> 'approved') or
+    (reviewed_by is not null and reviewed_at is not null and approved_by is not null and approved_at is not null)),
   check (approved_by is null or approved_by <> prepared_by)
 );
-
-create index design_revisions_project_status_idx
+create index if not exists design_revisions_project_status_idx
   on micra_engineering.design_revisions(project_id, design_status, revision_no desc);
 
-create table micra_engineering.quantity_items (
+create table if not exists micra_engineering.quantity_items (
   id uuid primary key default gen_random_uuid(),
   design_revision_id uuid not null references micra_engineering.design_revisions(id) on delete restrict,
   item_code text not null,
@@ -134,10 +145,10 @@ create table micra_engineering.quantity_items (
   unique (design_revision_id, item_code)
 );
 
-create table micra_engineering.cost_estimate_revisions (
+create table if not exists micra_engineering.cost_estimate_revisions (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references micra_engineering.engineering_projects(id) on delete restrict,
-  design_revision_id uuid not null references micra_engineering.design_revisions(id) on delete restrict,
+  design_revision_id uuid not null,
   revision_no integer not null check (revision_no > 0),
   estimate_status text not null default 'draft'
     check (estimate_status in ('draft', 'submitted', 'reviewed', 'approved', 'rejected', 'superseded')),
@@ -147,74 +158,106 @@ create table micra_engineering.cost_estimate_revisions (
   subtotal numeric(18,2) not null default 0 check (subtotal >= 0),
   contingency numeric(18,2) not null default 0 check (contingency >= 0),
   total_amount numeric(18,2) not null default 0 check (total_amount >= 0),
-  currency_code char(3) not null default 'IDR',
+  currency_code char(3) not null default 'IDR' check (currency_code ~ '^[A-Z]{3}$'),
   prepared_by uuid not null references auth.users(id) on delete restrict,
+  reviewed_by uuid references auth.users(id) on delete restrict,
+  reviewed_at timestamptz,
   approved_by uuid references auth.users(id) on delete restrict,
   approved_at timestamptz,
   created_at timestamptz not null default now(),
   unique (project_id, revision_no),
-  check (
-    (estimate_status <> 'approved')
-    or (approved_by is not null and approved_at is not null)
-  ),
+  unique (id, project_id),
+  foreign key (design_revision_id, project_id)
+    references micra_engineering.design_revisions(id, project_id) on delete restrict,
+  check ((estimate_status <> 'reviewed') or (reviewed_by is not null and reviewed_at is not null)),
+  check ((estimate_status <> 'approved') or
+    (reviewed_by is not null and reviewed_at is not null and approved_by is not null and approved_at is not null)),
   check (approved_by is null or approved_by <> prepared_by)
 );
 
--- Approved technical/cost revisions are immutable snapshots.
-create function micra_engineering.guard_approved_snapshot_immutable()
+-- Approved revisions cannot be edited or deleted. Approval transition must
+-- follow review and separation-of-duties checks. Director authorization itself
+-- is verified by the trusted server IAM layer before invoking the write.
+create or replace function micra_engineering.guard_revision_lifecycle()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, micra_engineering
-as $
+as $function$
 declare
-  v_old_status text;
+  v_status text;
 begin
-  v_old_status := coalesce(
-    to_jsonb(old)->>'design_status',
-    to_jsonb(old)->>'estimate_status'
-  );
-
-  if v_old_status = 'approved' then
-    raise exception 'Approved engineering snapshots are immutable';
-  end if;
-
   if tg_op = 'DELETE' then
+    v_status := coalesce(to_jsonb(old)->>'design_status', to_jsonb(old)->>'estimate_status');
+    if v_status = 'approved' then
+      raise exception 'Approved engineering revisions are immutable' using errcode = '55000';
+    end if;
     return old;
   end if;
-  return new;
+
+  if tg_op = 'UPDATE' then
+    v_status := coalesce(to_jsonb(old)->>'design_status', to_jsonb(old)->>'estimate_status');
+    if v_status = 'approved' then
+      raise exception 'Approved engineering revisions are immutable' using errcode = '55000';
+    end if;
+    if coalesce(to_jsonb(new)->>'design_status', to_jsonb(new)->>'estimate_status') = 'approved' then
+      if (to_jsonb(new)->>'reviewed_by') is null or (to_jsonb(new)->>'reviewed_at') is null
+         or (to_jsonb(new)->>'approved_by') is null or (to_jsonb(new)->>'approved_at') is null then
+        raise exception 'Approval requires reviewer and approver identity/timestamps' using errcode = '23514';
+      end if;
+      if (to_jsonb(new)->>'approved_by') = (to_jsonb(new)->>'prepared_by') then
+        raise exception 'Preparer cannot approve own engineering revision' using errcode = '23514';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if coalesce(to_jsonb(new)->>'design_status', to_jsonb(new)->>'estimate_status') = 'approved' then
+      raise exception 'Insert as draft and use the trusted approval workflow' using errcode = '23514';
+    end if;
+    return new;
+  end if;
+  return null;
 end;
-$;
+$function$;
 
-create trigger design_revisions_immutable_after_approval
-before update or delete on micra_engineering.design_revisions
-for each row execute function micra_engineering.guard_approved_snapshot_immutable();
+drop trigger if exists design_revisions_lifecycle_guard on micra_engineering.design_revisions;
+create trigger design_revisions_lifecycle_guard
+before insert or update or delete on micra_engineering.design_revisions
+for each row execute function micra_engineering.guard_revision_lifecycle();
 
-create trigger cost_estimate_revisions_immutable_after_approval
-before update or delete on micra_engineering.cost_estimate_revisions
-for each row execute function micra_engineering.guard_approved_snapshot_immutable();
+drop trigger if exists cost_estimate_revisions_lifecycle_guard on micra_engineering.cost_estimate_revisions;
+create trigger cost_estimate_revisions_lifecycle_guard
+before insert or update or delete on micra_engineering.cost_estimate_revisions
+for each row execute function micra_engineering.guard_revision_lifecycle();
 
-create table micra_engineering.deliverables (
+create table if not exists micra_engineering.deliverables (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references micra_engineering.engineering_projects(id) on delete restrict,
-  design_revision_id uuid references micra_engineering.design_revisions(id) on delete restrict,
-  cost_estimate_revision_id uuid references micra_engineering.cost_estimate_revisions(id) on delete restrict,
+  design_revision_id uuid,
+  cost_estimate_revision_id uuid,
   deliverable_type text not null
     check (deliverable_type in ('survey_csv', 'drawing_2d', 'model_3d', 'qto', 'rab', 'technical_report', 'photo_evidence', 'other')),
-  storage_bucket text not null,
-  storage_path text not null,
-  content_sha256 text,
+  storage_bucket text not null check (length(btrim(storage_bucket)) > 0),
+  storage_path text not null check (length(btrim(storage_path)) > 0),
+  content_sha256 text check (content_sha256 is null or content_sha256 ~ '^[0-9a-f]{64}$'),
   metadata jsonb not null default '{}'::jsonb,
   created_by uuid not null references auth.users(id) on delete restrict,
   created_at timestamptz not null default now(),
-  unique (storage_bucket, storage_path)
+  unique (storage_bucket, storage_path),
+  foreign key (design_revision_id, project_id)
+    references micra_engineering.design_revisions(id, project_id) on delete restrict,
+  foreign key (cost_estimate_revision_id, project_id)
+    references micra_engineering.cost_estimate_revisions(id, project_id) on delete restrict,
+  check (design_revision_id is not null or cost_estimate_revision_id is not null or deliverable_type in ('survey_csv', 'photo_evidence', 'technical_report', 'other'))
 );
 
-create table micra_engineering.activity_events (
+create table if not exists micra_engineering.activity_events (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references micra_engineering.engineering_projects(id) on delete restrict,
   actor_user_id uuid not null references auth.users(id) on delete restrict,
-  event_key text not null,
-  entity_type text not null,
+  event_key text not null check (length(btrim(event_key)) > 0),
+  entity_type text not null check (length(btrim(entity_type)) > 0),
   entity_id uuid,
   reason text,
   before_state jsonb,
@@ -222,16 +265,89 @@ create table micra_engineering.activity_events (
   request_id text,
   created_at timestamptz not null default now()
 );
-
-create index engineering_activity_project_timeline_idx
+create index if not exists engineering_activity_project_timeline_idx
   on micra_engineering.activity_events(project_id, created_at desc);
 
--- Security activation checklist (intentionally not implemented here):
--- 1. Reconcile public.farms.id and existing cluster/zone/organisation relations.
--- 2. Add exact FK constraints only after those canonical keys are confirmed.
--- 3. Resolve project/farm/zone/cluster/organisation path on the server.
--- 4. Require an active public.user_role_assignments row and matching
---    public.user_scope_assignments row for every protected operation.
--- 5. Add RLS policies and least-privilege grants in a separately reviewed
---    migration. Do not expose these tables to anon/authenticated beforehand.
--- 6. Enforce immutable approved design and cost snapshots in database triggers.
+create or replace function micra_engineering.reject_activity_event_mutation()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, micra_engineering
+as $function$
+begin
+  raise exception 'Engineering activity history is append-only' using errcode = '55000';
+end;
+$function$;
+
+drop trigger if exists activity_events_append_only on micra_engineering.activity_events;
+create trigger activity_events_append_only
+before update or delete on micra_engineering.activity_events
+for each row execute function micra_engineering.reject_activity_event_mutation();
+
+create or replace function micra_engineering.set_updated_at()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, micra_engineering
+as $function$
+begin
+  new.updated_at := clock_timestamp();
+  return new;
+end;
+$function$;
+drop trigger if exists engineering_projects_set_updated_at on micra_engineering.engineering_projects;
+create trigger engineering_projects_set_updated_at
+before update on micra_engineering.engineering_projects
+for each row execute function micra_engineering.set_updated_at();
+
+-- Transfer ownership to a dedicated NOLOGIN owner. Runtime access is granted
+-- separately to a trusted backend role; anon/authenticated receive nothing.
+alter table micra_engineering.engineering_projects owner to micra_engineering_owner;
+alter table micra_engineering.survey_sessions owner to micra_engineering_owner;
+alter table micra_engineering.survey_points owner to micra_engineering_owner;
+alter table micra_engineering.design_revisions owner to micra_engineering_owner;
+alter table micra_engineering.quantity_items owner to micra_engineering_owner;
+alter table micra_engineering.cost_estimate_revisions owner to micra_engineering_owner;
+alter table micra_engineering.deliverables owner to micra_engineering_owner;
+alter table micra_engineering.activity_events owner to micra_engineering_owner;
+alter function micra_engineering.guard_revision_lifecycle() owner to micra_engineering_owner;
+alter function micra_engineering.reject_activity_event_mutation() owner to micra_engineering_owner;
+alter function micra_engineering.set_updated_at() owner to micra_engineering_owner;
+
+revoke all on all tables in schema micra_engineering from public;
+revoke all on all functions in schema micra_engineering from public;
+revoke all on all sequences in schema micra_engineering from public;
+
+-- No direct end-user access. Backend membership is conditional for portable
+-- local PostgreSQL and Supabase role layouts.
+do $grants$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on schema micra_engineering from anon';
+    execute 'revoke all on all tables in schema micra_engineering from anon';
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    execute 'revoke all on schema micra_engineering from authenticated';
+    execute 'revoke all on all tables in schema micra_engineering from authenticated';
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant micra_engineering_service to service_role';
+  end if;
+end
+$grants$;
+
+grant usage on schema micra_engineering to micra_engineering_service;
+grant select, insert, update on
+  micra_engineering.engineering_projects,
+  micra_engineering.survey_sessions,
+  micra_engineering.survey_points,
+  micra_engineering.design_revisions,
+  micra_engineering.quantity_items,
+  micra_engineering.cost_estimate_revisions,
+  micra_engineering.deliverables
+to micra_engineering_service;
+grant select, insert on micra_engineering.activity_events to micra_engineering_service;
+grant execute on function micra_engineering.guard_revision_lifecycle() to micra_engineering_service;
+grant execute on function micra_engineering.reject_activity_event_mutation() to micra_engineering_service;
+grant execute on function micra_engineering.set_updated_at() to micra_engineering_service;
+
+comment on schema micra_engineering is
+  'Candidate engineering persistence schema. Domain FKs and runtime authorization remain gated on canonical non-production schema reconciliation.';
