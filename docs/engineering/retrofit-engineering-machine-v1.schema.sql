@@ -160,6 +160,39 @@ create table micra_engineering.cost_estimate_revisions (
   check (approved_by is null or approved_by <> prepared_by)
 );
 
+-- Approved technical/cost revisions are immutable snapshots.
+create function micra_engineering.guard_approved_snapshot_immutable()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, micra_engineering
+as $
+declare
+  v_old_status text;
+begin
+  v_old_status := coalesce(
+    to_jsonb(old)->>'design_status',
+    to_jsonb(old)->>'estimate_status'
+  );
+
+  if v_old_status = 'approved' then
+    raise exception 'Approved engineering snapshots are immutable';
+  end if;
+
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$;
+
+create trigger design_revisions_immutable_after_approval
+before update or delete on micra_engineering.design_revisions
+for each row execute function micra_engineering.guard_approved_snapshot_immutable();
+
+create trigger cost_estimate_revisions_immutable_after_approval
+before update or delete on micra_engineering.cost_estimate_revisions
+for each row execute function micra_engineering.guard_approved_snapshot_immutable();
+
 create table micra_engineering.deliverables (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references micra_engineering.engineering_projects(id) on delete restrict,
