@@ -117,7 +117,7 @@ create table public.role_assignment_history (
   before_state jsonb,
   after_state jsonb not null,
   request_id text,
-  source text not null check (source in ('trusted_server', 'system_expiry')),
+  source text not null check (source in ('trusted_server')),
   created_at timestamptz not null default now(),
   check (
     (event_type in ('role_granted', 'role_revoked') and assignment_id is not null)
@@ -236,6 +236,34 @@ create trigger user_scope_assignments_immutable
 before update on public.user_scope_assignments
 for each row execute function public.guard_scope_assignment_update();
 
+-- A scope grant must fit wholly inside its parent role grant period.
+-- Existence and parent-chain checks against domain tables remain a separate
+-- mandatory resolver gate before this schema can become a migration.
+create function public.guard_scope_assignment_period()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $
+declare
+  v_role public.user_role_assignments%rowtype;
+begin
+  select * into strict v_role
+  from public.user_role_assignments
+  where id = new.role_assignment_id;
+
+  if new.effective_from < v_role.effective_from
+     or (v_role.effective_until is not null and
+         (new.effective_until is null or new.effective_until > v_role.effective_until))
+     or (v_role.revoked_at is not null and new.effective_from >= v_role.revoked_at) then
+    raise exception 'Scope assignment period must be contained within its parent role assignment';
+  end if;
+  return new;
+end;
+$;
+
+create trigger user_scope_assignments_parent_period
+before insert on public.user_scope_assignments
+for each row execute function public.guard_scope_assignment_period();
 -- Audit triggers take the trusted actor and reason from the committed row.
 create function public.log_role_assignment_history()
 returns trigger
@@ -513,6 +541,7 @@ revoke all on public.role_registry, public.permission_registry, public.role_perm
   public.role_assignment_history from anon, authenticated;
 
 revoke all on function public.log_role_assignment_history() from public, anon, authenticated;\nrevoke all on function public.prevent_overlapping_micra_roles() from public, anon, authenticated;\nrevoke all on function public.guard_role_assignment_update() from public, anon, authenticated;\nrevoke all on function public.guard_scope_assignment_update() from public, anon, authenticated;\nrevoke all on function public.prevent_assignment_delete() from public, anon, authenticated;
+revoke all on function public.guard_scope_assignment_period() from public, anon, authenticated;
 revoke all on function public.log_scope_assignment_history() from public, anon, authenticated;
 
 revoke all on function public.prevent_role_history_mutation() from public, anon, authenticated;
