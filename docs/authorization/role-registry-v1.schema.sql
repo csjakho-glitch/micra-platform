@@ -223,10 +223,6 @@ create trigger user_scope_assignments_history
 after insert or update or delete on public.user_scope_assignments
 for each row execute function public.log_scope_assignment_history();
 
--- Functions are trigger-only; prevent direct invocation by API roles.
-revoke all on function public.log_role_assignment_history() from public, anon, authenticated;
-revoke all on function public.log_scope_assignment_history() from public, anon, authenticated;
-
 -- Append-only protection for audit history.
 create function public.prevent_role_history_mutation()
 returns trigger
