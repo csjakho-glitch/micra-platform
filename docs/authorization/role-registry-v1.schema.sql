@@ -603,7 +603,11 @@ revoke all on public.role_registry, public.role_scope_types, public.permission_r
   public.user_role_assignments, public.user_scope_assignments,
   public.role_assignment_history from anon, authenticated;
 
-revoke all on function public.log_role_assignment_history() from public, anon, authenticated;\nrevoke all on function public.prevent_overlapping_micra_roles() from public, anon, authenticated;\nrevoke all on function public.guard_role_assignment_update() from public, anon, authenticated;\nrevoke all on function public.guard_scope_assignment_update() from public, anon, authenticated;\nrevoke all on function public.prevent_assignment_delete() from public, anon, authenticated;
+revoke all on function public.log_role_assignment_history() from public, anon, authenticated;
+revoke all on function public.prevent_overlapping_micra_roles() from public, anon, authenticated;
+revoke all on function public.guard_role_assignment_update() from public, anon, authenticated;
+revoke all on function public.guard_scope_assignment_update() from public, anon, authenticated;
+revoke all on function public.prevent_assignment_delete() from public, anon, authenticated;
 revoke all on function public.guard_scope_assignment_period() from public, anon, authenticated;
 revoke all on function public.guard_role_scope_type() from public, anon, authenticated;
 revoke all on function public.log_scope_assignment_history() from public, anon, authenticated;
