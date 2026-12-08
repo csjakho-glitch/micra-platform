@@ -590,16 +590,8 @@ values
   ('pond_owner', 'retrofit.read')
 on conflict (role_key, permission_key) do nothing;
 
--- RLS is enabled on every registry / assignment table. No client policies
--- or client grants are included. Define policies only after the profile
--- hardening and trusted assignment path are approved.
-alter table public.role_registry enable row level security;
-alter table public.role_scope_types enable row level security;
-alter table public.permission_registry enable row level security;
-alter table public.role_permissions enable row level security;
-alter table public.user_role_assignments enable row level security;
-alter table public.user_scope_assignments enable row level security;
-alter table public.role_assignment_history enable row level security;
+-- RLS activation and policy enforcement are deliberately deferred to the
+-- next approved workstream. This file remains design-only and must not run.
 
 revoke all on public.role_registry, public.role_scope_types, public.permission_registry, public.role_permissions,
   public.user_role_assignments, public.user_scope_assignments,
