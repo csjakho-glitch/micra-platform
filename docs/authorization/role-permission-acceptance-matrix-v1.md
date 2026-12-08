@@ -75,6 +75,25 @@ Permission keys are canonical and machine-readable. All access is additionally c
 
 Fail closed on missing, expired, ambiguous, orphaned, or cross-organisation scope. A free-text `scope_id` is not sufficient for runtime enforcement until it is validated against the authoritative domain table.
 
+### Role-to-scope assignment baseline
+
+| Role | Permitted direct scope type |
+|---|---|
+| app_admin | organisation |
+| micra_director | organisation |
+| micra_finance | organisation |
+| cluster_manager | cluster |
+| cluster_ops_officer | cluster |
+| cluster_finance | cluster |
+| zone_head | zone |
+| zone_operator | zone |
+| maintenance_officer | asset |
+| retrofit_engineer | farm, zone, project |
+| investor | investment |
+| pond_owner | farm |
+
+These are direct assignment scopes, not an exhaustive list of records visible through parent-child inheritance. The trusted authorization resolver must prove the parent chain and the role's allowed descendant access. In particular, an investor's project/report access must be derived from the linked investment, not granted as an unrelated project scope. Confirm this baseline against actual domain relationships before migration.
+
 ## 5. Approval and segregation-of-duties gates
 
 | Action | Prepare / execute | Review | Final approval | Required controls |
@@ -133,6 +152,8 @@ No role may approve its own material work. Role membership is not a substitute f
 | RBAC-N11 | Missing/orphaned/cross-tenant scope reference | Denied |
 | RBAC-P05 | MICRA Director grants/revokes role through trusted server path | Allowed; actor, reason and before/after snapshot recorded |\n|
 | RBAC-N12 | `app_admin` or `superadmin` attempts role grant/revoke | Denied |\n| RBAC-N13 | Role grant periods overlap for one user | Rejected transactionally |\n| RBAC-N14 | Existing assignment identity/role/period is edited or deleted | Denied; revoke + new grant required |\n| RBAC-N15 | Scope UUID does not resolve to a valid in-scope domain record | Denied before grant; fail closed |\n| RBAC-N16 | Audit actor or reason is missing / supplied only by client | Denied; no unattributed audit event |
+| RBAC-N17 | Role is granted a scope type outside its approved scope mapping | Denied |
+| RBAC-N18 | Scope validity exceeds parent role-assignment validity | Denied |
 
 Tests must run as synthetic users against an isolated non-production target. A UI visibility check is not a security test. Assert actual grants, RLS outcomes, API behavior, and audit rows.
 
