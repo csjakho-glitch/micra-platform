@@ -227,130 +227,16 @@ for each row execute function public.log_scope_assignment_history();
 revoke all on function public.log_role_assignment_history() from public, anon, authenticated;
 revoke all on function public.log_scope_assignment_history() from public, anon, authenticated;
 
--- Database-generated history; callers cannot write audit events directly.
-create function public.log_role_assignment_history()
-returns trigger
-language plpgsql
-security definer
-set search_path = pg_catalog
-as $
-declare
-  v_event text;
-  v_user_id uuid;
-  v_assignment_id uuid;
-  v_previous_role text;
-  v_new_role text;
-  v_reason text;
-begin
-  if tg_op = 'INSERT' then
-    v_event := 'role_assigned';
-    v_user_id := new.user_id;
-    v_assignment_id := new.id;
-    v_new_role := new.role_key;
-    v_reason := new.reason;
-  elsif tg_op = 'UPDATE' then
-    if old.role_key is distinct from new.role_key then
-      v_event := 'role_changed';
-    elsif old.is_active and not new.is_active then
-      v_event := 'role_revoked';
-    else
-      return new;
-    end if;
-    v_user_id := new.user_id;
-    v_assignment_id := new.id;
-    v_previous_role := old.role_key;
-    v_new_role := new.role_key;
-    v_reason := new.reason;
-  else
-    return old;
-  end if;
-
-  insert into public.role_assignment_history (
-    event_type, assignment_id, user_id, previous_role_key,
-    new_role_key, actor_user_id, reason, details
-  ) values (
-    v_event, v_assignment_id, v_user_id, v_previous_role,
-    v_new_role, auth.uid(), v_reason,
-    jsonb_build_object('source_table', tg_table_name, 'operation', tg_op)
-  );
-
-  return new;
-end;
-$;
-
-create trigger user_role_assignments_history
-after insert or update on public.user_role_assignments
-for each row execute function public.log_role_assignment_history();
-
-create function public.log_scope_assignment_history()
-returns trigger
-language plpgsql
-security definer
-set search_path = pg_catalog
-as $
-declare
-  v_event text;
-  v_role_assignment_id uuid;
-  v_user_id uuid;
-  v_scope_type text;
-  v_scope_id text;
-begin
-  if tg_op = 'INSERT' then
-    v_event := 'scope_assigned';
-    v_role_assignment_id := new.role_assignment_id;
-    v_scope_type := new.scope_type;
-    v_scope_id := new.scope_id;
-  elsif tg_op = 'UPDATE' then
-    if old.scope_type is distinct from new.scope_type
-       or old.scope_id is distinct from new.scope_id then
-      v_event := 'scope_changed';
-    elsif old.is_active and not new.is_active then
-      v_event := 'scope_revoked';
-    else
-      return new;
-    end if;
-    v_role_assignment_id := new.role_assignment_id;
-    v_scope_type := new.scope_type;
-    v_scope_id := new.scope_id;
-  elsif tg_op = 'DELETE' then
-    v_event := 'scope_revoked';
-    v_role_assignment_id := old.role_assignment_id;
-    v_scope_type := old.scope_type;
-    v_scope_id := old.scope_id;
-  end if;
-
-  select user_id into v_user_id
-  from public.user_role_assignments
-  where id = v_role_assignment_id;
-
-  insert into public.role_assignment_history (
-    event_type, assignment_id, user_id, scope_type, scope_id,
-    actor_user_id, details
-  ) values (
-    v_event, v_role_assignment_id, v_user_id, v_scope_type, v_scope_id,
-    auth.uid(),
-    jsonb_build_object('source_table', tg_table_name, 'operation', tg_op)
-  );
-
-  if tg_op = 'DELETE' then return old; end if;
-  return new;
-end;
-$;
-
-create trigger user_scope_assignments_history
-after insert or update or delete on public.user_scope_assignments
-for each row execute function public.log_scope_assignment_history();
-
--- Make history append-only for all ordinary database roles.
+-- Append-only protection for audit history.
 create function public.prevent_role_history_mutation()
 returns trigger
 language plpgsql
 set search_path = pg_catalog
-as $
+as $$
 begin
   raise exception 'role_assignment_history is append-only';
 end;
-$;
+$$;
 
 create trigger role_assignment_history_append_only
 before update or delete on public.role_assignment_history
