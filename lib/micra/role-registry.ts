@@ -149,12 +149,13 @@ export type UserRoleAssignment = {
   id: string;
   user_id: string;
   role_key: MicraApplicationRole;
-  assigned_by: string | null;
+  assigned_by: string;
   effective_from: string;
   effective_until: string | null;
-  is_active: boolean;
   revoked_at: string | null;
-  reason: string | null;
+  revoked_by: string | null;
+  revoke_reason: string | null;
+  reason: string;
 };
 
 export type UserScopeAssignment = {
@@ -162,22 +163,28 @@ export type UserScopeAssignment = {
   role_assignment_id: string;
   scope_type: ScopeType;
   scope_id: string;
-  assigned_by: string | null;
+  assigned_by: string;
   effective_from: string;
   effective_until: string | null;
-  is_active: boolean;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  revoke_reason: string | null;
+  reason: string;
 };
 
 export type RoleAssignmentHistoryEvent = {
   id: string;
-  event_type: string;
+  event_type: 'role_granted' | 'role_revoked' | 'scope_granted' | 'scope_revoked';
   assignment_id: string | null;
+  scope_assignment_id: string | null;
   user_id: string;
-  previous_role_key: string | null;
-  new_role_key: string | null;
-  actor_user_id: string | null;
-  reason: string | null;
-  details: Record<string, unknown>;
+  actor_user_id: string;
+  actor_role_key: 'micra_director';
+  reason: string;
+  before_state: Record<string, unknown> | null;
+  after_state: Record<string, unknown>;
+  request_id: string | null;
+  source: 'trusted_server';
   created_at: string;
 };
 
