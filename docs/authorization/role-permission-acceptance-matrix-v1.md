@@ -184,3 +184,46 @@ Tests must run as synthetic users against an isolated non-production target. A U
 - No Supabase SQL has been executed.
 - No production database, RLS policy, grant, function, Auth setting, Vercel setting, deployment, or pull request has been changed.
 - The schema SQL in this workstream is a design reference until reviewed as a versioned migration and tested against an approved non-production target.
+
+
+## 12. Retrofit Engineering Machine permission slice
+
+The engineering permission namespace is additive to the baseline matrix. It is designed to unblock engineering work without granting the Retrofit Engineer approval authority.
+
+| Role | Engineering permissions | Boundary |
+|---|---|---|
+| retrofit_engineer | project read/create/update; survey read/create/update; geometry read/create/update; design read/create/update/submit; quantity read/update; cost read/prepare; deliverable read/export | Assigned project/farm/zone only; prepares and submits technical work; cannot approve |
+| cluster_manager | project/survey/geometry/design/quantity/cost read; engineering review | Assigned cluster; review only, no final approval |
+| zone_head | project/survey/geometry/design/quantity/cost read; engineering review | Assigned zone; review only, no final approval |
+| micra_director | project/design/deliverable read; engineering review/approve | Organisation scope; final technical approval; cannot approve own prepared work |
+| micra_finance | project and cost read | Financial control context only |
+| cluster_finance | project and cost read | Cluster financial context; transaction permissions remain separate |
+| cluster_ops_officer / zone_operator | project and deliverable read | Operational execution against approved instructions only |
+| maintenance_officer | project and deliverable read | Assigned asset maintenance context only |
+| app_admin / superadmin | None by default | No implied engineering or business authority |
+
+Permission keys added to the registry:
+
+- engineering.project.read/create/update
+- engineering.survey.read/create/update
+- engineering.geometry.read/create/update
+- engineering.design.read/create/update/submit
+- engineering.quantity.read/update
+- engineering.cost.read/prepare
+- engineering.deliverable.read/export
+- engineering.review
+- engineering.approve
+
+Direct scope allowlist remains role-specific: Retrofit Engineer = farm/zone/project; Cluster Manager = cluster; Zone Head = zone; MICRA Director = organisation; Finance roles = organisation/cluster as applicable; operational roles retain their existing cluster/zone/asset scope. A parent/child path must be resolved by a trusted server function; this allowlist alone does not prove access.
+
+The current pure policy helper is a fail-closed application primitive. It accepts only a server-resolved project path, active role assignment and active scope assignments. It is not yet wired to a server route, database resolver, or RLS. Runtime activation remains blocked until canonical domain links are verified and the negative acceptance suite passes.
+
+## 13. Engineering implementation status
+
+- TypeScript role registry: engineering permission keys and role mappings added.
+- Scope mapping: role-specific direct scope types declared.
+- Policy primitive: lib/micra/engineering/authorization.ts.
+- Candidate domain schema: docs/engineering/retrofit-engineering-machine-v1.schema.sql.
+- Engineering implementation contract and acceptance gates: docs/engineering/retrofit-engineering-machine-v1.md.
+
+No SQL has been executed. No production Supabase query or mutation, RLS change, deployment, merge, or PR creation has occurred.
