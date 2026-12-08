@@ -69,14 +69,70 @@ begin
 end
 $test$;
 
--- A revision may be approved only after review, with a distinct approver.
+-- A revision must follow draft -> submitted -> reviewed -> approved.
+do $transition$
+begin
+  begin
+    update micra_engineering.design_revisions
+    set design_status='approved',
+        reviewed_by='00000000-0000-0000-0000-000000000003',
+        reviewed_at=now(),
+        approved_by='00000000-0000-0000-0000-000000000002',
+        approved_at=now()
+    where id='30000000-0000-0000-0000-000000000001';
+    raise exception 'FAIL: draft-to-approved transition was accepted';
+  exception when check_violation then
+    raise notice 'PASS: invalid draft-to-approved transition rejected';
+  end;
+end
+$transition$;
+
+update micra_engineering.design_revisions
+set design_status='submitted', submitted_at=now()
+where id='30000000-0000-0000-0000-000000000001';
+update micra_engineering.design_revisions
+set design_status='reviewed',
+    reviewed_by='00000000-0000-0000-0000-000000000003',
+    reviewed_at=now()
+where id='30000000-0000-0000-0000-000000000001';
 update micra_engineering.design_revisions
 set design_status='approved',
-    reviewed_by='00000000-0000-0000-0000-000000000003',
-    reviewed_at=now(),
     approved_by='00000000-0000-0000-0000-000000000002',
     approved_at=now()
 where id='30000000-0000-0000-0000-000000000001';
+
+insert into micra_engineering.cost_estimate_revisions
+ (project_id,design_revision_id,revision_no,prepared_by)
+values
+ ('10000000-0000-0000-0000-000000000001',
+  '30000000-0000-0000-0000-000000000001',1,
+  '00000000-0000-0000-0000-000000000001');
+update micra_engineering.cost_estimate_revisions
+set estimate_status='submitted'
+where project_id='10000000-0000-0000-0000-000000000001' and revision_no=1;
+update micra_engineering.cost_estimate_revisions
+set estimate_status='reviewed',
+    reviewed_by='00000000-0000-0000-0000-000000000003',
+    reviewed_at=now()
+where project_id='10000000-0000-0000-0000-000000000001' and revision_no=1;
+update micra_engineering.cost_estimate_revisions
+set estimate_status='approved',
+    approved_by='00000000-0000-0000-0000-000000000002',
+    approved_at=now()
+where project_id='10000000-0000-0000-0000-000000000001' and revision_no=1;
+
+insert into micra_engineering.deliverables
+ (project_id,design_revision_id,deliverable_type,storage_bucket,storage_path,created_by)
+values
+ ('10000000-0000-0000-0000-000000000001',
+  '30000000-0000-0000-0000-000000000001','drawing_2d','engineering','project-one/final-drawing.zip',
+  '00000000-0000-0000-0000-000000000001');
+insert into micra_engineering.deliverables
+ (project_id,cost_estimate_revision_id,deliverable_type,storage_bucket,storage_path,created_by)
+select project_id,id,'rab','engineering','project-one/final-rab.zip',
+       '00000000-0000-0000-0000-000000000001'
+from micra_engineering.cost_estimate_revisions
+where project_id='10000000-0000-0000-0000-000000000001' and revision_no=1;
 
 do $immutability$
 begin
