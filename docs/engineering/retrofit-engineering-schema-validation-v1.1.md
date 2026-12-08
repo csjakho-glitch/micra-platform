@@ -12,10 +12,12 @@
 4. Required an approved design revision before a cost estimate can be approved.
 5. Added composite project/revision foreign keys so cost estimates and deliverables cannot reference a design or estimate from another project.
 6. Added deliverable gates: drawing/model/QTO require approved design; RAB requires approved cost estimate.
-7. Added append-only enforcement for activity events and withheld UPDATE/DELETE privileges on that table.
-8. Added dedicated NOLOGIN owner/service roles, schema/table/function ownership transfer, and least-privilege backend grants. PUBLIC, anon and authenticated receive no direct schema/table access.
-9. Added repeatable object creation patterns (IF NOT EXISTS, CREATE OR REPLACE, and drop/recreate triggers) for clean repeated application.
-10. Added a disposable PostgreSQL bootstrap with a minimal auth.users stub, acceptance tests, and rollback/idempotency runbook.
+7. Made QTO rows on approved design revisions immutable and prevented moving QTO rows into an approved revision.
+8. Made deliverable records immutable and withheld UPDATE/DELETE privileges on deliverables.
+9. Added append-only enforcement for activity events and withheld UPDATE/DELETE privileges on that table.
+10. Added dedicated NOLOGIN owner/service roles, schema/table/function ownership transfer, and least-privilege backend grants. PUBLIC, anon and authenticated receive no direct schema/table access.
+11. Added repeatable object creation patterns (IF NOT EXISTS, CREATE OR REPLACE, and drop/recreate triggers) for clean repeated application.
+12. Added a disposable PostgreSQL bootstrap with a minimal auth.users stub, acceptance tests, and rollback/idempotency runbook.
 
 ## Static review findings
 
