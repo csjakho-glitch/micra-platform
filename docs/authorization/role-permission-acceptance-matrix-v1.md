@@ -1,7 +1,7 @@
 # MICRA User Role Registry v1.0 — Permission & Acceptance Matrix
 
 **Workstream:** I-02A IAM/RBAC  
-**Status:** Initial implementation baseline — review required before runtime activation  
+**Status:** Revised assignment/scope/audit design — review required before runtime activation  
 **Base branch:** `main`  
 **Branch:** `feat/iam-rbac-v1`  
 **Security boundary:** This document does not authorise a production migration, Supabase mutation, deployment, or release.
@@ -96,7 +96,7 @@ No role may approve its own material work. Role membership is not a substitute f
 3. Delegation does not permit self-approval or override a segregation-of-duties rule.
 4. Expired or revoked delegation fails closed at action time.
 5. Every material action records actor, subject, permission, scope, policy version, evidence reference, timestamp, and reason.
-6. Role-assignment authority remains an open governance decision. Do not assume `app_admin` or `superadmin` can assign MICRA Application roles.
+6. **MICRA Director is the sole authority** to grant, change, scope, or revoke MICRA Application roles and scope assignments. `app_admin` and `superadmin` have no such authority by default. The trusted server path must verify the actor's current active `micra_director` assignment and organisation-level authority at action time.
 
 ## 7. Assignment lifecycle and history
 
@@ -127,7 +127,7 @@ No role may approve its own material work. Role membership is not a substitute f
 | RBAC-N09 | Inactive account uses a still-valid Auth session | Denied for protected operations |
 | RBAC-N10 | Client directly reads/writes registry or assignment tables | Denied unless a separately approved safe read policy exists |
 | RBAC-N11 | Missing/orphaned/cross-tenant scope reference | Denied |
-| RBAC-P05 | Trusted assignment authority grants/revokes role | Allowed only through approved server-side path; actor and reason recorded |
+| RBAC-P05 | MICRA Director grants/revokes role through trusted server path | Allowed; actor, reason and before/after snapshot recorded |\n| RBAC-N12 | `app_admin` or `superadmin` attempts role grant/revoke | Denied |\n| RBAC-N13 | Role grant periods overlap for one user | Rejected transactionally |\n| RBAC-N14 | Existing assignment identity/role/period is edited or deleted | Denied; revoke + new grant required |\n| RBAC-N15 | Scope UUID does not resolve to a valid in-scope domain record | Denied before grant; fail closed |\n| RBAC-N16 | Audit actor or reason is missing / supplied only by client | Denied; no unattributed audit event |
 
 Tests must run as synthetic users against an isolated non-production target. A UI visibility check is not a security test. Assert actual grants, RLS outcomes, API behavior, and audit rows.
 
